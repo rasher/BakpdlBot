@@ -2,10 +2,14 @@
 {%- for p in riders -%}
 {%- set row={
     'rider_cat': p.div|catstr,
-    'signup_cat': race.categories[(p.label|int) - 1],
+    'signup_cat': race.categories[(p.label|int) - 1] if p.label and race.categories|length > p.label|int else '',
     'zwid': p.id,
     'name': p.name,
+    'weight': p.weight[0],
+    'height': p.height[0],
     'team': p.tname,
+    'ttts': p.profile.races|ttts|list|length,
+    'races': p.profile.races|list|length,
     } -%}
 {%- for time in times -%}
     {%- if p.profile.cp_wkg and time in p.profile.cp_wkg['90days'] -%}

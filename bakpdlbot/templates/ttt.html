@@ -9,6 +9,11 @@
     <meta charset="UTF-8">
     <title>{{ title }}</title>
     <style>
+        @media print {
+            table {
+              page-break-inside: avoid !important;
+            }
+        }
         body {
             font-family: sans-serif;
         }
@@ -169,8 +174,8 @@
     </div>
     {% for time in times %}
     <div>
-        {{ riders|powerbars_svg('wkg', time, style=style, direction='horizontal') }}
-        {{ riders|powerbars_svg('watts', time, style=style, direction='horizontal') }}
+        {{ riders|sort(attribute="cp_wkg.90days."~time, reverse=true)|powerbars_svg('wkg', time, style=style, direction='horizontal') }}
+        {{ riders|sort(attribute="cp_watts.90days."~time, reverse=true)|powerbars_svg('watts', time, style=style, direction='horizontal') }}
     </div>
     {% endfor %}
     <p>

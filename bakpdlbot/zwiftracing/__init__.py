@@ -1,1 +1,1 @@
-from .zwiftracing import Team
+from .zwiftracing import ZwiftRacing

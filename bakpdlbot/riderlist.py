@@ -17,8 +17,8 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from matplotlib.figure import Figure
 from requests_cache import CachedSession
 
+from .zwiftracing.zwiftracing import ZwiftRacing
 from .zwiftpower.scraper import Scraper
-from . import zwiftracing
 
 from .zp import make_cp, ago_fmt
 
@@ -75,7 +75,7 @@ def filter_cp_svg(riders, type_='wkg', style='default') -> str:
     return fig_to_svg(fig, False)
 
 
-def filter_power_bars(riders, type_, period, style='default', direction='horizontal', value_labels=True) -> str:
+def filter_power_bars(riders, type_, period, style='default', direction='horizontal', value_labels=True, color_by=None) -> str:
     import matplotlib.pyplot as plt
 
     ctx = matplotlib.pyplot.xkcd if style == 'xkcd' else lambda: matplotlib.pyplot.style.context(style)
@@ -85,6 +85,8 @@ def filter_power_bars(riders, type_, period, style='default', direction='horizon
         ax.set_title("90 day {} power".format(ago_fmt(period, None)))
         x = []
         y = []
+        color=[]
+
         for rider in riders:
             graph = rider.cp_watts if type_ == 'watts' else rider.cp_wkg
             if graph is None:
@@ -92,11 +94,13 @@ def filter_power_bars(riders, type_, period, style='default', direction='horizon
             graph = graph['90days']
             x.append(rider.name)
             y.append(graph[period])
+            #color.append('#4c72b0' if rider.team.tag=='BAKPDL' and rider.id != 2633618 else '#aa556b')
+            color.append('#4c72b0' if rider.team.tag=='BAKPDL' else '#aa556b')
         if direction == 'vertical':
-            ax.bar(x, y)
+            ax.bar(x, y, color=color)
             ax.set_ylabel(type_)
         elif direction == 'horizontal':
-            ax.barh(x, y)
+            ax.barh(x, y, color=color)
             d = ax.set_xlabel(type_)
             if value_labels:
                 for rect in ax.patches:
@@ -264,10 +268,8 @@ class Getters:
     def team(scraper: Scraper, id_: int):
         """Return all riders on a team"""
         team = scraper.team(id_)
-        zr_team = {r.rider_id: r for r in zwiftracing.Team(id_).riders()}
         return {
             'team': team,
-            'zwiftracing': zr_team,
             'type': 'team',
             'riders': list(team.members),
         }
@@ -320,10 +322,11 @@ class Getters:
               help='Save output to file', default="-")
 @click.option('--zwift-user', envvar='ZWIFT_USER', help='Will use environment ZWIFT_USER if set. Supports .env')
 @click.option('--zwift-pass', envvar='ZWIFT_PASS', help='Will use environment ZWIFT_PASS if set. Supports .env')
+@click.option('--zr-api-key', envvar='ZR_API_KEY', help='Will use environment ZR_API_KEY if set. Supports .env')
 @click.option('--var', 'tplvars', multiple=True, default=[], help='Variable to pass to the template, may be repeated', type=NamedVarType())
 @click.argument('rider_list', type=SourceType())
 @click.argument('template')
-def main(clear_cache, debug, zwift_user, zwift_pass, tplvars, output_file, rider_list, template):
+def main(clear_cache, debug, zwift_user, zwift_pass, zr_api_key, tplvars, output_file, rider_list, template):
     """
     Output some sort of rider list with data downloaded from ZwiftPower
 
@@ -345,12 +348,15 @@ def main(clear_cache, debug, zwift_user, zwift_pass, tplvars, output_file, rider
     expire_after = timedelta(hours=12)
     cache_dir = Path(user_cache_dir('riderlist'))
     cache_dir.mkdir(parents=True, exist_ok=True)
-    cached = CachedSession(str(cache_dir / 'zp_cache'), expire_after=expire_after)
+    allowable_methods = ['GET', 'HEAD', 'POST']
+    cached = CachedSession(str(cache_dir / 'cache'), expire_after=expire_after, allowable_methods=allowable_methods)
     if clear_cache:
         cached.cache.clear()
-    s = Scraper(username=zwift_user, password=zwift_pass, sleep=2.0, session=cached)
+    zwiftpower = Scraper(username=zwift_user, password=zwift_pass, sleep=2.0, session=cached)
+    zwiftracing = ZwiftRacing(zr_api_key, session=cached)
     ctx = {
-        'scraper': s,
+        'zwiftpower': zwiftpower,
+        'zwiftracing': zwiftracing,
         'now': pendulum.now()
     }
 
@@ -371,7 +377,7 @@ def main(clear_cache, debug, zwift_user, zwift_pass, tplvars, output_file, rider
 
     tpl = env.get_template(template)
     with cached.cache_disabled():
-        ctx.update(getattr(Getters, source)(s, id_))
+        ctx.update(getattr(Getters, source)(zwiftpower, id_))
     result = tpl.render(args=dict(tplvars), **ctx)
 
     with click.open_file(output_file, mode='w') as f:

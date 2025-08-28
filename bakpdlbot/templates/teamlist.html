@@ -1,9 +1,26 @@
 {%- set extended_power=false -%}
-{%- set t=team -%}
+{% if team is defined %}
+    {% set title=team.name ~ ' riders' %}
+    {% set bg=team.colors.bg %}
+    {% set text=team.colors.text %}
+    {% set border=team.colors.border %}
+{% else %}
+    {% set title=args.title|default('Rider data') %}
+    {% set bg='white' %}
+    {% set text='black' %}
+    {% set border='black' %}
+{% endif %}
+{%- set zr=zwiftracing -%}
+{%- set rider_ids = riders|map(attribute='id')|list -%}
+{%- set zwiftracing = {} -%}
+{%- for zrrider in zr.riders(rider_ids) -%}
+  {%- set _ = zwiftracing.__setitem__(zrrider.riderId, zrrider) -%}
+{%- endfor -%}
 <!DOCTYPE html>
 <html>
     <head>
-        <title>{{ t.name }} riders</title>
+        <meta charset="utf-8" />
+        <title>{{ title }}</title>
         <style>
             body {
                 font-family: sans-serif;
@@ -17,8 +34,8 @@
                 box-shadow: 0 0 20px rgba(0, 0, 0, 0.15);
             }
             table thead tr {
-                background-color: {{ t.colors.bg }};
-                color: {{ t.colors.text }};
+                background-color: {{ bg }};
+                color: {{ text }};
                 text-align: left;
             }
             table th,
@@ -28,15 +45,17 @@
 
             table tbody tr,
             table thead th {
-                border-bottom: thin solid {{ t.colors.border }};
+                border-bottom: thin solid {{ border }};
             }
-
+            table.sortable thead {
+                cursor: pointer;
+            }
             table tbody tr:nth-of-type(even) {
                 background-color: #f3f3f3;
             }
 
             table tbody tr:last-of-type {
-                border-bottom: medium solid {{ t.colors.border }};
+                border-bottom: medium solid {{ border }};
             }
             tbody tr:hover {
                 color: black;
@@ -62,10 +81,11 @@
                 font-size: 150%;
             }
         </style>
+        <script src="sorttable.js"></script>
     </head>
     <body>
-    <h1>{{ t.name }} riders</h1>
-    <table>
+    <h1>{{ title }}</h1>
+    <table class="sortable">
         <thead>
             <tr>
                 <th>zwid</th>
@@ -82,20 +102,26 @@
                 <th>TTTs</th>
                 <th>Flag</th>
                 <th>Punch</th>
-                {% if extended_power -%}
-                <th>1m w/kg</th>
-                <th>1m power</th>
-                <th>5m w/kg</th>
-                <th>5m power</th>
-                {% endif -%}
                 <th>vELO</th>
+                {% if extended_power -%}
+                <th>1m power</th>
+                <th>1m w/kg</th>
+                <th>5m power</th>
+                <th>5m w/kg</th>
+                {% endif -%}
+                <th>1m power</th>
+                <th>1m w/kg</th>
+                <th>5m power</th>
+                <th>5m w/kg</th>
+                <th><abbr title="Compound Score">CS</abbr></th>
+                <th><abbr title="Racing Score">RS</abbr></th>
             </tr>
         </thead>
         <tbody>
         {%- for r in riders %}
             <tr>
-                <td><a href="https://www.zwiftpower.com/profile.php?z={{ r.zwid }}">{{ r.zwid }}</a></td>
-                <td class="category category-{{ r.div|catstr|replace('+', 'plus') }}-icon"><span>{{ r.div|catstr }}</span></td>
+                <td><a href="https://www.zwiftpower.com/profile.php?z={{ r.id }}">{{ r.id }}</a></td>
+                <td class="category category-{{ r.div|catstr|replace('+', 'plus') }}-icon" sorttable_customkey="{{ r.div if r.div > 0 else 999 }}"><span>{{ r.div|catstr }}</span></td>
                 <td>{{ r.name }}</td>
                 <td>{{ r.h_1200_wkg|default('', true) }}</td>
                 <td>{{ r.h_1200_watts|default('', true)|replace(',', '') }}</td>
@@ -110,12 +136,18 @@
                 <td>{% if r.profile.punch %}{{ r.profile.punch|default('', true) }}%{% endif %}</td>
                 {%- if extended_power %}
                 {%- set pp=r.profile.power_profile %}
-                <td>{{ pp.wkg.60.value|default('', true) }}</td>
                 <td>{{ pp.watt.60.value|default('', true) }}</td>
-                <td>{{ pp.wkg.300.value|default('', true) }}</td>
+                <td>{{ pp.wkg.60.value|default('', true) }}</td>
                 <td>{{ pp.watt.300.value|default('', true) }}</td>
+                <td>{{ pp.wkg.300.value|default('', true) }}</td>
                 {%- endif %}
-                <td>{% if r.zwid in zwiftracing %}{{ zwiftracing[r.zwid].race.rating|round|int }}{% endif %}</td>
+                <td>{% if r.zwid in zwiftracing %}{{ zwiftracing[r.zwid].race.current.rating|default(0, true)|round|int }}{% endif %}</td>
+                <td>{% if r.zwid in zwiftracing %}{{ zwiftracing[r.zwid].power.w60|default(0, true)|int }}{% endif %}</td>
+                <td>{% if r.zwid in zwiftracing %}{{ zwiftracing[r.zwid].power.wkg60|default(0, true)|round(1) }}{% endif %}</td>
+                <td>{% if r.zwid in zwiftracing %}{{ zwiftracing[r.zwid].power.w300|default(0, true)|int }}{% endif %}</td>
+                <td>{% if r.zwid in zwiftracing %}{{ zwiftracing[r.zwid].power.wkg300|default(0, true)|round(1) }}{% endif %}</td>
+                <td>{% if r.zwid in zwiftracing %}{{ zwiftracing[r.zwid].power.compoundScore|default(0, true)|round|int }}{% endif %}</td>
+                <td>{% if r.profile.rs != '--' %}{{ r.profile.rs }}{% endif %}</td>
             </tr>
         {%- endfor %}
         </tbody>
